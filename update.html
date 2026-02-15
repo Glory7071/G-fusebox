@@ -141,14 +141,11 @@
     let visibleCount = 6;
 
     async function start() {
-        // --- 1. GLOBAL ACCESS (SABKE LIYE) ---
-        // Cards Load Karo
         onSnapshot(collection(db, "elite_units"), (s) => {
             window.cachedUnits = s.docs.map(d => ({ id: d.id, ...d.data() }));
             refreshGrid();
         });
 
-        // Chat Load Karo (Latest 20)
         onSnapshot(query(collection(db, "global_messages"), orderBy("time", "asc")), (s) => {
             const list = document.getElementById('chatList');
             if(!list) return;
@@ -161,33 +158,70 @@
             list.scrollTop = list.scrollHeight;
         });
 
-        // --- 2. IDENTITY & VERIFICATION (LOGIN USERS ONLY) ---
         if(myName) {
             const q = query(collection(db, "elite_units"), where("name", "==", myName));
             const snap = await getDocs(q);
             
             if(!snap.empty) {
-                globalVerified = true; // Ab ye banda buttons use kar sakta hai
-                const me = snap.docs[0].data();
-                document.getElementById('myNameDisplay').innerText = myName.toUpperCase();
-                document.getElementById('myRoleDisplay').innerText = (me.role || "UNIT").toUpperCase();
-                document.getElementById('userImg').src = me.photo || `https://api.dicebear.com/7.x/bottts/svg?seed=${myName}`;
+                globalVerified = true;
+                updateHeaderUI(snap.docs[0].data());
                 
-                // Signals Load Karo
                 onSnapshot(query(collection(db, "unit_requests"), where("to", "==", myName)), (s) => {
                     mySignals = s.docs.map(d => ({ id: d.id, ...d.data() }));
                     refreshGrid();
                 });
             } else {
-                // AUTO-LOGOUT: Agar DB se delete ho gaya
-                console.log("Identity Revoked.");
                 localStorage.removeItem('current_session_user');
                 window.location.reload();
             }
         }
     }
 
-    // --- REFRESH GRID & RENDER CARD ---
+    function updateHeaderUI(me) {
+        document.getElementById('myNameDisplay').innerText = myName.toUpperCase();
+        document.getElementById('myRoleDisplay').innerText = (me.role || "UNIT").toUpperCase();
+        document.getElementById('userImg').src = me.photo || `https://api.dicebear.com/7.x/bottts/svg?seed=${myName}`;
+    }
+
+    // --- NEW: EDIT PROFILE (IMAGE & ROLE) ---
+    window.editProfile = async (id) => {
+        const newRole = prompt("Enter New Role (e.g. Ninja, Architect, Designer):");
+        const newPhoto = prompt("Enter New Image URL (Direct Link):");
+        
+        if (newRole || newPhoto) {
+            const updateData = {};
+            if(newRole) updateData.role = newRole;
+            if(newPhoto) updateData.photo = newPhoto;
+
+            try {
+                await updateDoc(doc(db, "elite_units", id), updateData);
+                alert("Unit Updated Successfully!");
+                // Local header update for instant feel
+                if(newRole) document.getElementById('myRoleDisplay').innerText = newRole.toUpperCase();
+                if(newPhoto) document.getElementById('userImg').src = newPhoto;
+            } catch (err) {
+                alert("Update failed!");
+            }
+        }
+    };
+
+    // --- NEW: SEND REQUEST WITH DETAILS ---
+    window.sendReq = async (target) => {
+        if(!globalVerified) return;
+        const note = prompt(`Enter details/message for ${target}:`, "I want to collaborate!");
+        
+        if(note !== null) {
+            await addDoc(collection(db, "unit_requests"), { 
+                from: myName, 
+                to: target, 
+                note: note, // Details sent here
+                time: Date.now() 
+            });
+            alert("Signal Transmitted with Details!");
+        }
+    };
+
+    // --- REFRESH GRID ---
     function refreshGrid() {
         const dg = document.getElementById('directorGrid');
         const ug = document.getElementById('unitGrid');
@@ -208,14 +242,14 @@
         const isMe = u.name === myName;
         const lk = actions[`${u.id}_likes`];
         const fl = actions[`${u.id}_followers`];
-        const lock = !globalVerified; // Guest ke liye true rahega
+        const lock = !globalVerified;
         const isSelected = u.status === "selected";
 
         return `
             <div class="card ${isMe ? 'my-card-border' : ''}">
                 ${isSelected ? `<div class="official-badge">🎖️ OFFICIAL TEAM</div>` : ''}
                 ${(isMe && mySignals.length > 0) ? `<div class="req-badge" onclick="openLogs()">📩 ${mySignals.length} SIGNAL</div>` : ''}
-                ${isMe ? `<button class="edit-btn" onclick="window.editProfile('${u.id}')">⚙️</button>` : ''}
+                ${isMe ? `<button class="edit-btn" onclick="window.editProfile('${u.id}')">⚙️ EDIT</button>` : ''}
                 <div class="card-top">
                     <img class="${isSelected ? 'selected-unit-img' : ''}" src="${u.photo || 'https://api.dicebear.com/7.x/bottts/svg?seed='+u.name}">
                     <div>
@@ -232,12 +266,8 @@
             </div>`;
     }
 
-   // --- ACTIONS (TOUCH/CLICK FIX) ---
     window.act = async (id, type) => {
-        if(!globalVerified) {
-            alert("Guest cannot perform this action!");
-            return;
-        }
+        if(!globalVerified) return;
         const key = `${id}_${type}`;
         const v = actions[key] ? -1 : 1;
         if(actions[key]) delete actions[key]; else actions[key] = true;
@@ -245,16 +275,30 @@
         await updateDoc(doc(db, "elite_units", id), { [type]: increment(v) });
     };
 
-    window.sendReq = async (target) => {
-        if(!globalVerified) return;
-        if(confirm(`Send contact signal to ${target}?`)) {
-            await addDoc(collection(db, "unit_requests"), { 
-                from: myName, 
-                to: target, 
-                time: Date.now() 
-            });
-            alert("Signal Transmitted!");
-        }
+    window.openLogs = () => {
+        const cont = document.getElementById('logsContainer');
+        cont.innerHTML = mySignals.length ? '' : '<p style="color:#64748b; text-align:center;">No signals found.</p>';
+        
+        mySignals.forEach(s => {
+            cont.innerHTML += `
+                <div class="req-item" style="flex-direction:column; align-items:flex-start; gap:5px;">
+                    <div style="width:100%; display:flex; justify-content:space-between;">
+                        <b style="color:var(--accent-blue)">From: ${s.from}</b>
+                        <button onclick="window.delSig('${s.id}')" style="background:#ef4444; color:white; border:none; padding:4px 8px; border-radius:5px; cursor:pointer; font-size:9px;">DELETE</button>
+                    </div>
+                    <div style="font-size:11px; background:white; padding:8px; width:100%; border-radius:6px; border:1px solid #e2e8f0;">
+                        ${s.note || "No details provided."}
+                    </div>
+                    <small style="font-size:8px; color:#94a3b8;">${new Date(s.time).toLocaleString()}</small>
+                </div>`;
+        });
+        document.getElementById('logsModal').style.display = 'block';
+        document.getElementById('overlay').style.display = 'block';
+    };
+
+    window.delSig = async (id) => {
+        await deleteDoc(doc(db, "unit_requests", id));
+        // Modal will auto-refresh due to onSnapshot
     };
 
     window.sendMsg = async () => {
@@ -268,43 +312,14 @@
         inp.value = '';
     };
 
-    // --- SIGNALS LOGS (SHOW NAME & REMOVE OPTION) ---
-    window.openLogs = () => {
-        const cont = document.getElementById('logsContainer');
-        cont.innerHTML = mySignals.length ? '' : '<p style="color:#64748b; text-align:center;">No signals found.</p>';
-        
-        mySignals.forEach(s => {
-            cont.innerHTML += `
-                <div class="req-item" style="display:flex; justify-content:space-between; align-items:center; background:#f1f5f9; padding:10px; border-radius:10px; margin-bottom:8px;">
-                    <div>
-                        <b style="color:var(--accent-blue)">${s.from}</b>
-                        <div style="font-size:8px; color:#94a3b8;">${new Date(s.time).toLocaleTimeString()}</div>
-                    </div>
-                    <button onclick="window.delSig('${s.id}')" style="background:#ef4444; color:white; border:none; padding:5px 10px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:800;">REMOVE</button>
-                </div>`;
-        });
-        document.getElementById('logsModal').style.display = 'block';
-        document.getElementById('overlay').style.display = 'block';
-    };
-
-    window.delSig = async (id) => {
-        // Bina confirmation ke turant delete kar dega for fast experience
-        await deleteDoc(doc(db, "unit_requests", id));
-    };
-
     window.closeLogs = () => {
         document.getElementById('logsModal').style.display = 'none';
         document.getElementById('overlay').style.display = 'none';
     };
 
-    window.loadMore = () => { 
-        visibleCount += 6; 
-        refreshGrid(); 
-    };
-
+    window.loadMore = () => { visibleCount += 6; refreshGrid(); };
     document.getElementById('searchBar').addEventListener('input', () => refreshGrid());
-
-    // Start the system
+    
     start();
 </script>
 </body>

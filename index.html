@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Transformation Labs | Global Hub</title>
+    <title> G-Fusebox | Global Hub</title>
     <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
    
@@ -189,8 +189,8 @@
                     <option value="Frontend Ninja">Frontend Ninja</option>
                     <option value="Backend Architect">Backend Architect</option>
                     <option value="Security Researcher">Security Researcher</option>
-                     <option value="Security Researcher">Desiginer</option>
-                      <option value="Security Researcher">Video editor</option>
+                     <option value="Desiginer">Desiginer</option>
+                      <option value="Video editor">Video editor</option>
                 </select>
                 <select id="userSituation" required>
     <option value="" disabled selected>Select Your Situation</option>
@@ -256,18 +256,42 @@
     // Initialize
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
-    // --- YAHAN DALO ---
+// 1. Reset function ko globally define karo taaki button click kaam kare
+window.resetSystem = () => {
+    localStorage.clear(); // Sab kuch saaf (Name + Device ID)
+    alert("System Reset! Ab aap naya form bhar sakte hain.");
+    window.location.reload();
+};
+
+// 2. Updated checkIdentity function
 const checkIdentity = async () => {
     const localName = localStorage.getItem('current_session_user');
+    
     if (localName) {
-        const q = query(collection(db, "elite_units"), where("name", "==", localName));
-        const snap = await getDocs(q);
-        if (snap.empty) {
-            localStorage.removeItem('current_session_user');
-            window.location.reload();
+        try {
+            const q = query(collection(db, "elite_units"), where("name", "==", localName));
+            const snap = await getDocs(q);
+            
+            // Agar Database mein wo naam nahi mila (Matlab Admin ne delete kar diya)
+            if (snap.empty) {
+                const sidebar = document.querySelector('.sidebar');
+                if(sidebar) {
+                    sidebar.innerHTML = `
+                        <div style="text-align:center; padding:20px; background:#fff1f2; border-radius:20px; border:2px solid #be123c; animation: shake 0.5s;">
+                            <h3 style="color:#be123c; font-weight:800;">ACCESS REVOKED</h3>
+                            <p style="font-size:11px; margin:10px 0; color:#475569;">Aapka Unit data cloud se hataya gaya hai. Naye registration ke liye system reset karein.</p>
+                            <button onclick="window.resetSystem()" style="width:100%; padding:12px; background:#be123c; color:white; border:none; border-radius:10px; font-weight:800; cursor:pointer; box-shadow: 0 4px 12px rgba(190, 18, 60, 0.3);">RESET & RE-BOOT</button>
+                        </div>
+                    `;
+                }
+            }
+        } catch (error) {
+            console.error("Identity check failed:", error);
         }
     }
 };
+
+// 3. Run the check
 checkIdentity();
 
     AOS.init({ duration: 800, once: true });
@@ -319,7 +343,7 @@ checkIdentity();
         reader.readAsDataURL(e.target.files[0]);
     };
 
-   // --- REGISTER UNIT (FINGERPRINT FIX) ---
+  // --- REGISTER UNIT (FIXED FOR UNIQUE DEVICE ID) ---
 document.getElementById('regForm').onsubmit = async function(e) {
     e.preventDefault();
     const bootBtn = document.getElementById('bootBtn');
@@ -327,31 +351,36 @@ document.getElementById('regForm').onsubmit = async function(e) {
     bootBtn.innerText = "VERIFYING SYSTEM...";
 
     try {
-        // --- NATIVE FINGERPRINT (No Library Needed) ---
-        // Hum browser ki details ko mila kar ek unique string bana rahe hain
-        const sysInfo = [
-            navigator.userAgent,
-            navigator.language,
-            screen.colorDepth,
-            screen.width + 'x' + screen.height,
-            new Date().getTimezoneOffset()
-        ].join('|');
-        
-        // Is string ko ek unique code (Hash) mein badal dete hain
-        const visitorId = btoa(sysInfo).substring(0, 30); 
+        // --- STEP 1: UNIQUE ID LOGIC (The Fix) ---
+        // Pehle check karo kya is browser mein pehle se koi ID hai
+        let visitorId = localStorage.getItem('unique_sys_id');
 
-        // 1. Database Check for Device ID
+        if (!visitorId) {
+            // Agar nahi hai, toh ek random string banao (Salt)
+            const randomSalt = Math.random().toString(36).substring(2, 15);
+            const sysInfo = [
+                navigator.userAgent,
+                screen.width + 'x' + screen.height,
+                randomSalt // Isse har phone ki ID alag ho jayegi
+            ].join('|');
+            
+            visitorId = btoa(sysInfo).substring(0, 30);
+            // Ise browser mein hamesha ke liye save kar do
+            localStorage.setItem('unique_sys_id', visitorId);
+        }
+
+        // --- STEP 2: DATABASE CHECK ---
         const qDevice = query(collection(db, "elite_units"), where("deviceId", "==", visitorId));
         const deviceCheck = await getDocs(qDevice);
 
         if (!deviceCheck.empty) {
-            alert("🚨 SYSTEM BLOCKED: Ek device se ek hi activation allowed hai!");
+            alert("🚨 SYSTEM ACTIVE: Aapka account pehle se database mein hai!");
             bootBtn.innerText = "BOOT SYSTEM";
             bootBtn.disabled = false;
             return;
         }
 
-        // 2. Name Duplicate Check
+        // --- STEP 3: DUPLICATE NAME CHECK ---
         const name = document.getElementById('userName').value.trim();
         const qName = query(collection(db, "elite_units"), where("name", "==", name));
         const nameCheck = await getDocs(qName);
@@ -363,15 +392,16 @@ document.getElementById('regForm').onsubmit = async function(e) {
             return;
         }
 
-        // 3. Save Data
-        const role = document.getElementById('userRole').value;
-        const contact = document.getElementById('userContact').value;
+        // --- STEP 4: SAVE DATA (Plain Text) ---
+        const roleSelect = document.getElementById('userRole');
+        const role = roleSelect.options[roleSelect.selectedIndex].text; 
+        const contact = document.getElementById('userContact').value; 
         const situation = document.getElementById('userSituation').value;
         const photo = document.getElementById('imgPreview').src;
 
         await addDoc(collection(db, "elite_units"), {
             name, role, contact, situation, photo,
-            deviceId: visitorId, // System ID Lock
+            deviceId: visitorId, // Ye wahi unique ID hai
             likes: 0,
             followers: 0,
             time: Date.now(),
@@ -390,8 +420,6 @@ document.getElementById('regForm').onsubmit = async function(e) {
     bootBtn.disabled = false;
     bootBtn.innerText = "BOOT SYSTEM";
 };
-
-
     // --- SEND CHAT ---
     let lastChatTime = 0; // Time tracking ke liye
 
