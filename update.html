@@ -232,11 +232,12 @@
             </div>`;
     }
 
-    // --- Baki window.functions (act, sendReq, sendMsg, etc.) bilkul waise hi rahenge ---
-    // Unhe mat chedna, wo sahi kaam kar rahe hain.
-
+   // --- ACTIONS (TOUCH/CLICK FIX) ---
     window.act = async (id, type) => {
-        if(!globalVerified) return; 
+        if(!globalVerified) {
+            alert("Guest cannot perform this action!");
+            return;
+        }
         const key = `${id}_${type}`;
         const v = actions[key] ? -1 : 1;
         if(actions[key]) delete actions[key]; else actions[key] = true;
@@ -247,7 +248,11 @@
     window.sendReq = async (target) => {
         if(!globalVerified) return;
         if(confirm(`Send contact signal to ${target}?`)) {
-            await addDoc(collection(db, "unit_requests"), { from: myName, to: target, time: Date.now() });
+            await addDoc(collection(db, "unit_requests"), { 
+                from: myName, 
+                to: target, 
+                time: Date.now() 
+            });
             alert("Signal Transmitted!");
         }
     };
@@ -255,15 +260,51 @@
     window.sendMsg = async () => {
         const inp = document.getElementById('chatIn');
         if(!inp.value.trim() || !globalVerified) return;
-        await addDoc(collection(db, "global_messages"), { user: myName, text: inp.value, time: Date.now() });
+        await addDoc(collection(db, "global_messages"), { 
+            user: myName, 
+            text: inp.value, 
+            time: Date.now() 
+        });
         inp.value = '';
     };
 
-    window.loadMore = () => { visibleCount += 6; refreshGrid(); };
-    document.getElementById('searchBar').addEventListener('input', () => refreshGrid());
-    
-    // ... Logs aur Edit Profile functions yahan aayenge ...
+    // --- SIGNALS LOGS (SHOW NAME & REMOVE OPTION) ---
+    window.openLogs = () => {
+        const cont = document.getElementById('logsContainer');
+        cont.innerHTML = mySignals.length ? '' : '<p style="color:#64748b; text-align:center;">No signals found.</p>';
+        
+        mySignals.forEach(s => {
+            cont.innerHTML += `
+                <div class="req-item" style="display:flex; justify-content:space-between; align-items:center; background:#f1f5f9; padding:10px; border-radius:10px; margin-bottom:8px;">
+                    <div>
+                        <b style="color:var(--accent-blue)">${s.from}</b>
+                        <div style="font-size:8px; color:#94a3b8;">${new Date(s.time).toLocaleTimeString()}</div>
+                    </div>
+                    <button onclick="window.delSig('${s.id}')" style="background:#ef4444; color:white; border:none; padding:5px 10px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:800;">REMOVE</button>
+                </div>`;
+        });
+        document.getElementById('logsModal').style.display = 'block';
+        document.getElementById('overlay').style.display = 'block';
+    };
 
+    window.delSig = async (id) => {
+        // Bina confirmation ke turant delete kar dega for fast experience
+        await deleteDoc(doc(db, "unit_requests", id));
+    };
+
+    window.closeLogs = () => {
+        document.getElementById('logsModal').style.display = 'none';
+        document.getElementById('overlay').style.display = 'none';
+    };
+
+    window.loadMore = () => { 
+        visibleCount += 6; 
+        refreshGrid(); 
+    };
+
+    document.getElementById('searchBar').addEventListener('input', () => refreshGrid());
+
+    // Start the system
     start();
 </script>
 </body>
