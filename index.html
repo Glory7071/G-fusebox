@@ -228,7 +228,7 @@
 
     <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
 <script type="module">
-    // --- FIREBASE IMPORTS (Updated with 'where' and 'getDocs') ---
+    // --- FIREBASE IMPORTS ---
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { 
         getFirestore, 
@@ -238,13 +238,13 @@
         query, 
         orderBy, 
         limit, 
-        where,   // Naya
-        getDocs  // Naya
+        where,   
+        getDocs  
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     // --- YOUR CONFIG ---
     const firebaseConfig = {
-        apiKey: "AIzaSyAPDnqtVz3WqAj9sLBLDA0VnOzQzQ_pR0k",
+        apiKey: "AIzaSyAPDnqtVz3WqAj9sLBLDA0VnOzQ_pR0k",
         authDomain: "ownproject-52911.firebaseapp.com",
         projectId: "ownproject-52911",
         storageBucket: "ownproject-52911.firebasestorage.app",
@@ -253,55 +253,45 @@
         measurementId: "G-ENN70430NR"
     };
 
-    // Initialize
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
-// 1. Reset function ko globally define karo taaki button click kaam kare
-window.resetSystem = () => {
-    localStorage.clear(); // Sab kuch saaf (Name + Device ID)
-    alert("System Reset! Ab aap naya form bhar sakte hain.");
-    window.location.reload();
-};
 
-// 2. Updated checkIdentity function
-const checkIdentity = async () => {
-    const localName = localStorage.getItem('current_session_user');
-    
-    if (localName) {
-        try {
-            const q = query(collection(db, "elite_units"), where("name", "==", localName));
-            const snap = await getDocs(q);
-            
-            // Agar Database mein wo naam nahi mila (Matlab Admin ne delete kar diya)
-            if (snap.empty) {
-                const sidebar = document.querySelector('.sidebar');
-                if(sidebar) {
-                    sidebar.innerHTML = `
-                        <div style="text-align:center; padding:20px; background:#fff1f2; border-radius:20px; border:2px solid #be123c; animation: shake 0.5s;">
-                            <h3 style="color:#be123c; font-weight:800;">ACCESS REVOKED</h3>
-                            <p style="font-size:11px; margin:10px 0; color:#475569;">Aapka Unit data cloud se hataya gaya hai. Naye registration ke liye system reset karein.</p>
-                            <button onclick="window.resetSystem()" style="width:100%; padding:12px; background:#be123c; color:white; border:none; border-radius:10px; font-weight:800; cursor:pointer; box-shadow: 0 4px 12px rgba(190, 18, 60, 0.3);">RESET & RE-BOOT</button>
-                        </div>
-                    `;
+    // 1. Global Reset
+    window.resetSystem = () => {
+        localStorage.clear();
+        alert("System Reset! Ab aap naya form bhar sakte hain.");
+        window.location.reload();
+    };
+
+    // 2. Identity Check
+    const checkIdentity = async () => {
+        const localName = localStorage.getItem('current_session_user');
+        if (localName) {
+            try {
+                const q = query(collection(db, "elite_units"), where("name", "==", localName));
+                const snap = await getDocs(q);
+                if (snap.empty) {
+                    const sidebar = document.querySelector('.sidebar');
+                    if(sidebar) {
+                        sidebar.innerHTML = `
+                            <div style="text-align:center; padding:20px; background:#fff1f2; border-radius:20px; border:2px solid #be123c; animation: shake 0.5s;">
+                                <h3 style="color:#be123c; font-weight:800;">ACCESS REVOKED</h3>
+                                <p style="font-size:11px; margin:10px 0; color:#475569;">Aapka Unit data cloud se hataya gaya hai. Naye registration ke liye system reset karein.</p>
+                                <button onclick="window.resetSystem()" style="width:100%; padding:12px; background:#be123c; color:white; border:none; border-radius:10px; font-weight:800; cursor:pointer; box-shadow: 0 4px 12px rgba(190, 18, 60, 0.3);">RESET & RE-BOOT</button>
+                            </div>`;
+                    }
                 }
-            }
-        } catch (error) {
-            console.error("Identity check failed:", error);
+            } catch (error) { console.error("Identity check failed:", error); }
         }
-    }
-};
-
-// 3. Run the check
-checkIdentity();
+    };
+    checkIdentity();
 
     AOS.init({ duration: 800, once: true });
 
-    // --- NAVIGATION ---
     window.toggleMenu = function() { 
         document.getElementById('navMenu').classList.toggle('active'); 
     };
 
-    // --- ADMIN SYSTEM ---
     window.isAdmin = false;
     window.adminLogin = function() {
         let pass = prompt("Enter Admin Token:");
@@ -311,7 +301,7 @@ checkIdentity();
         }
     };
 
-    // --- LOAD ELITE UNITS (Top 3) ---
+    // --- LOAD ELITE UNITS ---
     const squadQuery = query(collection(db, "elite_units"), orderBy("time", "desc"), limit(3));
     onSnapshot(squadQuery, (snapshot) => {
         const grid = document.getElementById('featuredGrid');
@@ -343,132 +333,86 @@ checkIdentity();
         reader.readAsDataURL(e.target.files[0]);
     };
 
-  // --- REGISTER UNIT (FIXED FOR UNIQUE DEVICE ID) ---
-document.getElementById('regForm').onsubmit = async function(e) {
-    e.preventDefault();
-    const bootBtn = document.getElementById('bootBtn');
-    bootBtn.disabled = true;
-    bootBtn.innerText = "VERIFYING SYSTEM...";
+    // --- REGISTER UNIT (FIXED: NO DEVICE ID CONFLICT) ---
+    document.getElementById('regForm').onsubmit = async function(e) {
+        e.preventDefault();
+        const bootBtn = document.getElementById('bootBtn');
+        bootBtn.disabled = true;
+        bootBtn.innerText = "VERIFYING SYSTEM...";
 
-    try {
-        // --- STEP 1: UNIQUE ID LOGIC (The Fix) ---
-        // Pehle check karo kya is browser mein pehle se koi ID hai
-        let visitorId = localStorage.getItem('unique_sys_id');
+        try {
+            // STEP: Duplicate Name Check
+            const name = document.getElementById('userName').value.trim();
+            const qName = query(collection(db, "elite_units"), where("name", "==", name));
+            const nameCheck = await getDocs(qName);
 
-        if (!visitorId) {
-            // Agar nahi hai, toh ek random string banao (Salt)
-            const randomSalt = Math.random().toString(36).substring(2, 15);
-            const sysInfo = [
-                navigator.userAgent,
-                screen.width + 'x' + screen.height,
-                randomSalt // Isse har phone ki ID alag ho jayegi
-            ].join('|');
-            
-            visitorId = btoa(sysInfo).substring(0, 30);
-            // Ise browser mein hamesha ke liye save kar do
-            localStorage.setItem('unique_sys_id', visitorId);
+            if (!nameCheck.empty) {
+                alert("🚨 Name already taken!");
+                bootBtn.innerText = "BOOT SYSTEM";
+                bootBtn.disabled = false;
+                return;
+            }
+
+            // STEP: Save Data
+            const roleSelect = document.getElementById('userRole');
+            const role = roleSelect.options[roleSelect.selectedIndex].text; 
+            const contact = document.getElementById('userContact').value; 
+            const situation = document.getElementById('userSituation').value;
+            const photo = document.getElementById('imgPreview').src;
+
+            await addDoc(collection(db, "elite_units"), {
+                name, role, contact, situation, photo,
+                likes: 0,
+                followers: 0,
+                time: Date.now(),
+                formattedDate: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+            });
+
+            localStorage.setItem('current_session_user', name);
+            alert("Success! System ID linked.");
+            this.reset();
+            window.location.reload();
+
+        } catch (err) {
+            console.error("Error:", err);
+            alert("Registration Error: " + err.message);
         }
+        bootBtn.disabled = false;
+        bootBtn.innerText = "BOOT SYSTEM";
+    };
 
-        // --- STEP 2: DATABASE CHECK ---
-        const qDevice = query(collection(db, "elite_units"), where("deviceId", "==", visitorId));
-        const deviceCheck = await getDocs(qDevice);
-
-        if (!deviceCheck.empty) {
-            alert("🚨 SYSTEM ACTIVE: Aapka account pehle se database mein hai!");
-            bootBtn.innerText = "BOOT SYSTEM";
-            bootBtn.disabled = false;
-            return;
-        }
-
-        // --- STEP 3: DUPLICATE NAME CHECK ---
-        const name = document.getElementById('userName').value.trim();
-        const qName = query(collection(db, "elite_units"), where("name", "==", name));
-        const nameCheck = await getDocs(qName);
-
-        if (!nameCheck.empty) {
-            alert("🚨 Name already taken!");
-            bootBtn.innerText = "BOOT SYSTEM";
-            bootBtn.disabled = false;
-            return;
-        }
-
-        // --- STEP 4: SAVE DATA (Plain Text) ---
-        const roleSelect = document.getElementById('userRole');
-        const role = roleSelect.options[roleSelect.selectedIndex].text; 
-        const contact = document.getElementById('userContact').value; 
-        const situation = document.getElementById('userSituation').value;
-        const photo = document.getElementById('imgPreview').src;
-
-        await addDoc(collection(db, "elite_units"), {
-            name, role, contact, situation, photo,
-            deviceId: visitorId, // Ye wahi unique ID hai
-            likes: 0,
-            followers: 0,
-            time: Date.now(),
-            formattedDate: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
-        });
-
-        localStorage.setItem('current_session_user', name);
-        alert("Success! System ID linked.");
-        this.reset();
-        window.location.reload();
-
-    } catch (err) {
-        console.error("Error:", err);
-        alert("Registration Error: " + err.message);
-    }
-    bootBtn.disabled = false;
-    bootBtn.innerText = "BOOT SYSTEM";
-};
     // --- SEND CHAT ---
-    let lastChatTime = 0; // Time tracking ke liye
+    let lastChatTime = 0;
+    window.sendSecureMsg = async function() {
+        const now = Date.now();
+        const user = localStorage.getItem('current_session_user');
+        if (!user) { alert("🚨 IDENTITY REQUIRED!"); return; }
+        if (now - lastChatTime < 3000) { alert("🚨 SPAM DETECTED: 3 second ruko."); return; }
 
-window.sendSecureMsg = async function() {
-    const now = Date.now();
-    const user = localStorage.getItem('current_session_user');
+        const inp = document.getElementById('chatInp');
+        if(!inp.value.trim()) return;
 
-    // Check 1: Kya user ne register kiya hai?
-    if (!user) {
-        alert("🚨 IDENTITY REQUIRED: Pehle system boot karo (Register) tabhi chat kar paoge.");
-        return;
-    }
-
-    // Check 2: Rate Limiting (3 second gap)
-    if (now - lastChatTime < 3000) { 
-        alert("🚨 SPAM DETECTED: Bhai, itni fast typing? 3 second ruko.");
-        return;
-    }
-
-    const inp = document.getElementById('chatInp');
-    if(!inp.value.trim()) return;
-
-    try {
-        lastChatTime = now; // Time update karo
-        const msgEncoded = btoa(inp.value);
-        await addDoc(collection(db, "secure_chats"), {
-            sender: user,
-            msg: msgEncoded,
-            time: Date.now(),
-            readableTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        });
-        inp.value = '';
-    } catch (err) {
-        console.error("Chat Error:", err);
-    }
-};
+        try {
+            lastChatTime = now;
+            const msgEncoded = btoa(inp.value);
+            await addDoc(collection(db, "secure_chats"), {
+                sender: user,
+                msg: msgEncoded,
+                time: Date.now(),
+                readableTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            });
+            inp.value = '';
+        } catch (err) { console.error("Chat Error:", err); }
+    };
 
     // --- LOAD CHAT ---
-    // --- LOAD CHAT (Auto-Midnight Filter) ---
-    
-    // 1. Pehle aaj ki shuruat ka waqt nikalte hain (Raat ke 12:00 AM)
     const today = new Date();
     today.setHours(0, 0, 0, 0); 
-    const startOfToday = today.getTime(); // Ye millisecond mein aaj ka 12 AM hai
+    const startOfToday = today.getTime();
 
-    // 2. Query mein filter lagaya: 'time' >= startOfToday
     const chatQuery = query(
         collection(db, "secure_chats"), 
-        where("time", ">=", startOfToday), // <-- Ye line magic karegi
+        where("time", ">=", startOfToday),
         orderBy("time", "asc")
     );
 
@@ -476,17 +420,12 @@ window.sendSecureMsg = async function() {
         const box = document.getElementById('chatContent');
         const user = localStorage.getItem('current_session_user') || "Guest";
         box.innerHTML = '';
-        
         if(snapshot.empty) {
             box.innerHTML = '<p style="text-align:center; font-size:10px; opacity:0.5; margin-top:20px;">System Cleared. New day, new logs.</p>';
         }
-
         snapshot.forEach((doc) => {
             const c = doc.data();
-            
-            // --- PRIVATE LOGIC ---
             const isForMe = c.sender === user || (c.sender === "🛡️ ADMIN" && c.to === user);
-
             if(window.isAdmin || isForMe) {
                 const isMine = c.sender === user ? 'mine' : '';
                 const senderLabel = c.sender === "🛡️ ADMIN" ? "🛡️ ADMIN" : c.sender;
@@ -502,5 +441,6 @@ window.sendSecureMsg = async function() {
         box.scrollTop = box.scrollHeight;
     });
 </script>
+
 </body>
 </html>
