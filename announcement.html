@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G-Fusebox | Project Pipeline</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #2563eb; --dark: #0f172a; --bg: #f8fafc; --white: #ffffff; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background: var(--bg); 
+            color: var(--dark); 
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh; /* Footer ko niche rakhne ke liye */
+        }
+
+        header { background: var(--white); padding: 40px 5%; text-align: center; border-bottom: 1px solid #e2e8f0; }
+        .back-link { text-decoration: none; color: var(--primary); font-weight: 800; font-size: 12px; letter-spacing: 1px; }
+
+        .wrapper { 
+            max-width: 1200px; 
+            margin: 40px auto; 
+            display: grid; 
+            grid-template-columns: 2fr 1fr; 
+            gap: 30px; 
+            padding: 0 5%; 
+            flex: 1; /* Page content ko expand karne ke liye */
+        }
+
+        /* ANNOUNCEMENT CARDS */
+        .update-card { 
+            background: var(--white); padding: 25px; border-radius: 20px; 
+            border: 1px solid #e2e8f0; margin-bottom: 20px; 
+            transition: 0.3s; box-shadow: 0 5px 15px rgba(0,0,0,0.02);
+        }
+        .tag { padding: 4px 10px; border-radius: 6px; font-size: 10px; font-weight: 800; margin-bottom: 10px; display: inline-block; }
+        .tag-live { background: #dcfce7; color: #166534; }
+        .tag-soon { background: #eff6ff; color: #1e40af; }
+
+        /* SIDE-PANEL (Status Box) */
+        .side-panel { 
+            background: var(--dark); color: white; padding: 25px; 
+            border-radius: 25px; height: fit-content; 
+            position: sticky; top: 20px; 
+        }
+        .stat-item { border-bottom: 1px solid rgba(255,255,255,0.1); padding: 15px 0; }
+
+        /* FOOTER */
+        footer { 
+            background: var(--dark); 
+            color: white; 
+            padding: 50px 5% 20px; 
+            text-align: center; 
+            margin-top: 50px;
+        }
+        .footer-logo { font-weight: 800; color: var(--primary); font-size: 1.2rem; margin-bottom: 10px; }
+
+        /* --- MOBILE RESPONSIVE FIX --- */
+        @media (max-width: 900px) {
+            .wrapper { 
+                grid-template-columns: 1fr; /* Single column for mobile */
+            }
+            .side-panel { 
+                order: 2; /* Status box niche chala jayega */
+                position: static; /* Sticky hata diya mobile par */
+            }
+            #announcement-list { 
+                order: 1; /* Announcements pehle dikhengi */
+            }
+            header h1 { font-size: 1.8rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <a href="ani.html" class="back-link">← TERMINAL HOME</a>
+        <h1 style="font-weight: 800; font-size: 2.5rem; margin-top: 10px;">Project <span style="color:var(--primary)">Pipeline</span></h1>
+        <p style="color: #64748b;">G-Fusebox Roadmap & Development Hub</p>
+    </header>
+
+    <div class="wrapper">
+        <div id="announcement-list">
+            </div>
+
+        <aside class="side-panel">
+            <h3 style="color: var(--primary); margin-bottom: 15px;">System Status</h3>
+            <div class="stat-item">
+                <p style="font-size: 11px; opacity: 0.6;">NETWORK STATUS</p>
+                <p style="font-weight: 800; color: #22c55e;">● ONLINE</p>
+            </div>
+            <div class="stat-item">
+                <p style="font-size: 11px; opacity: 0.6;">ACTIVE PROJECTS</p>
+                <p style="font-weight: 800;">02 Ongoing</p>
+            </div>
+            <div class="stat-item">
+                <p style="font-size: 11px; opacity: 0.6;">TEAM SLOTS</p>
+                <p style="font-weight: 800;">Recruiting Professionals</p>
+            </div>
+        </aside>
+    </div>
+
+    <footer>
+        <div class="footer-logo">G-FUSEBOX_SYSTEMS</div>
+        <p style="opacity: 0.7; font-size: 0.9rem; max-width: 500px; margin: 0 auto 20px;">
+            Leading the next generation of software development. Building the powerhouse of Bharat's tech future.
+        </p>
+        <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin-bottom: 20px;">
+        <p style="font-size: 0.75rem; opacity: 0.5;">© 2026 G-Fusebox | All Rights Reserved | Precision Engineering</p>
+    </footer>
+
+    <script>
+        const ALL_UPDATES = [
+            {
+                tag: "LIVE",
+                type: "tag-live",
+                title: "🚀 Recruitment System Online",
+                desc: "Hamara core registration database ab active hai. Coders aur Designers ab apna profile list kar sakte hain."
+            },
+            {
+                tag: "UPCOMING",
+                type: "tag-soon",
+                title: "🛡️ Secure Messenger Protocol",
+                desc: "Internal team collaboration ke liye encrypted chat system par kaam shuru ho chuka hai. Launching soon."
+            },
+            {
+                tag: "PHASE 2",
+                type: "tag-soon",
+                title: "📂 The G-Directory Expansion",
+                desc: "Ek naya portal jahan har coder ki apni professional profile hogi jo clients ko direct dikhegi."
+            }
+        ];
+
+        const list = document.getElementById('announcement-list');
+        ALL_UPDATES.forEach(item => {
+            list.innerHTML += `
+                <div class="update-card">
+                    <span class="tag ${item.type}">${item.tag}</span>
+                    <h3 style="font-weight: 800;">${item.title}</h3>
+                    <p style="margin-top:10px; color:#64748b; font-size:14px; line-height:1.6;">${item.desc}</p>
+                </div>
+            `;
+        });
+    </script>
+</body>
+</html>
