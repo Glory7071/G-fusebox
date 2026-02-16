@@ -139,18 +139,31 @@
     let globalVerified = false; 
     let mySignals = [];
     let visibleCount = 6;
+    let myDocId = "";
 
     async function start() {
+        // 1. Load All Units
         onSnapshot(collection(db, "elite_units"), (s) => {
             window.cachedUnits = s.docs.map(d => ({ id: d.id, ...d.data() }));
             refreshGrid();
         });
 
-        onSnapshot(query(collection(db, "global_messages"), orderBy("time", "asc")), (s) => {
+        // 2. Chat Logic: Midnight Reset + Last 20 Limit
+        const startOfToday = new Date().setHours(0,0,0,0);
+        const chatQuery = query(
+            collection(db, "global_messages"), 
+            where("time", ">=", startOfToday), // Sirf aaj ke messages dikhenge
+            orderBy("time", "asc")
+        );
+
+        onSnapshot(chatQuery, (s) => {
             const list = document.getElementById('chatList');
             if(!list) return;
             list.innerHTML = '';
-            let all = []; s.forEach(d => all.push(d.data()));
+            let all = []; 
+            s.forEach(d => all.push(d.data()));
+            
+            // Sirf last 20 messages dikhao
             all.slice(-20).forEach(m => {
                 const t = new Date(m.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                 list.innerHTML += `<div class="msg-bubble"><span class="m-name">${m.user} <span class="m-time">${t}</span></span>${m.text}</div>`;
@@ -158,14 +171,14 @@
             list.scrollTop = list.scrollHeight;
         });
 
+        // 3. User Identity Check
         if(myName) {
             const q = query(collection(db, "elite_units"), where("name", "==", myName));
             const snap = await getDocs(q);
-            
             if(!snap.empty) {
                 globalVerified = true;
+                myDocId = snap.docs[0].id;
                 updateHeaderUI(snap.docs[0].data());
-                
                 onSnapshot(query(collection(db, "unit_requests"), where("to", "==", myName)), (s) => {
                     mySignals = s.docs.map(d => ({ id: d.id, ...d.data() }));
                     refreshGrid();
@@ -174,6 +187,8 @@
                 localStorage.removeItem('current_session_user');
                 window.location.reload();
             }
+        } else {
+            document.getElementById('chatList').innerHTML = '<p style="color:#64748b; text-align:center; padding:20px;">SYSTEM LOCKED. Please register to access chat.</p>';
         }
     }
 
@@ -183,77 +198,87 @@
         document.getElementById('userImg').src = me.photo || `https://api.dicebear.com/7.x/bottts/svg?seed=${myName}`;
     }
 
-    // --- NEW: EDIT PROFILE (IMAGE & ROLE) ---
-    window.editProfile = async (id) => {
-        const newRole = prompt("Enter New Role (e.g. Ninja, Architect, Designer):");
-        const newPhoto = prompt("Enter New Image URL (Direct Link):");
-        
-        if (newRole || newPhoto) {
-            const updateData = {};
-            if(newRole) updateData.role = newRole;
-            if(newPhoto) updateData.photo = newPhoto;
-
-            try {
-                await updateDoc(doc(db, "elite_units", id), updateData);
-                alert("Unit Updated Successfully!");
-                // Local header update for instant feel
-                if(newRole) document.getElementById('myRoleDisplay').innerText = newRole.toUpperCase();
-                if(newPhoto) document.getElementById('userImg').src = newPhoto;
-            } catch (err) {
-                alert("Update failed!");
+    // --- EDIT HUB: DEVICE PHOTO + ROLE SELECT ---
+    window.editProfile = async () => {
+        const choice = prompt("Actions:\n1. Update Role\n2. Update Image (Device)");
+        if (choice === "1") {
+            const roles = ["Coder", "Web Developer", "Designer", "Engineer", "Architect", "Lead"];
+            let roleList = roles.map((r, i) => `${i + 1}. ${r}`).join("\n");
+            const rChoice = prompt("Select Role Number:\n" + roleList);
+            const selectedRole = roles[parseInt(rChoice) - 1];
+            if (selectedRole) {
+                await updateDoc(doc(db, "elite_units", myDocId), { role: selectedRole });
+                alert("Role Updated!");
             }
+        } else if (choice === "2") {
+            const input = document.createElement('input');
+            input.type = 'file'; input.accept = 'image/*';
+            input.onchange = e => {
+                const reader = new FileReader();
+                reader.onload = async (ev) => {
+                    await updateDoc(doc(db, "elite_units", myDocId), { photo: ev.target.result });
+                    alert("Image Updated!");
+                    document.getElementById('userImg').src = ev.target.result;
+                };
+                reader.readAsDataURL(e.target.files[0]);
+            };
+            input.click();
         }
     };
 
-    // --- NEW: SEND REQUEST WITH DETAILS ---
-    window.sendReq = async (target) => {
-        if(!globalVerified) return;
-        const note = prompt(`Enter details/message for ${target}:`, "I want to collaborate!");
-        
-        if(note !== null) {
-            await addDoc(collection(db, "unit_requests"), { 
-                from: myName, 
-                to: target, 
-                note: note, // Details sent here
-                time: Date.now() 
-            });
-            alert("Signal Transmitted with Details!");
-        }
-    };
-
-    // --- REFRESH GRID ---
-    function refreshGrid() {
+   window.refreshGrid = () => {
         const dg = document.getElementById('directorGrid');
         const ug = document.getElementById('unitGrid');
         if(!dg || !ug) return;
         dg.innerHTML = ''; ug.innerHTML = '';
 
         const term = document.getElementById('searchBar').value.toLowerCase();
-        const filtered = (window.cachedUnits || []).filter(u => u.name.toLowerCase().includes(term));
-        const directors = filtered.filter(u => u.role?.toLowerCase().includes("director") || ["gaurav", "akash"].includes(u.name.toLowerCase()));
-        const units = filtered.filter(u => !directors.includes(u));
+        
+        // 1. Filter logic (Search ke liye)
+        let filtered = (window.cachedUnits || []).filter(u => 
+            u.name.toLowerCase().includes(term) || 
+            (u.role && u.role.toLowerCase().includes(term))
+        );
 
+        // 2. Separate Directors & Units
+        const directors = filtered.filter(u => u.role?.toLowerCase().includes("director") || ["gaurav", "akash"].includes(u.name.toLowerCase()));
+        let units = filtered.filter(u => !directors.includes(u));
+
+        // 3. RANDOMIZE UNITS (Sirf tab jab search na ho raha ho)
+        if(!term) {
+            units = units.sort(() => Math.random() - 0.5);
+        }
+
+        // 4. Render Directors (Hamesha top par)
         directors.forEach(u => dg.innerHTML += renderCard(u));
-        units.slice(0, visibleCount).forEach(u => ug.innerHTML += renderCard(u));
-        document.getElementById('loadMoreWrap').style.display = (units.length > visibleCount && !term) ? 'flex' : 'none';
+        
+        // 5. Render Units (6 Cards + Load More Logic)
+        if(term) {
+            // Search ke time saare matching units dikhao
+            units.forEach(u => ug.innerHTML += renderCard(u));
+            document.getElementById('loadMoreWrap').style.display = 'none';
+        } else {
+            // Normal view mein random 6 aur phir load more
+            units.slice(0, visibleCount).forEach(u => ug.innerHTML += renderCard(u));
+            document.getElementById('loadMoreWrap').style.display = units.length > visibleCount ? 'flex' : 'none';
+        }
     }
 
     function renderCard(u) {
         const isMe = u.name === myName;
         const lk = actions[`${u.id}_likes`];
         const fl = actions[`${u.id}_followers`];
-        const lock = !globalVerified;
+        const lock = !globalVerified; // SECURITY: Lock for unverified users
         const isSelected = u.status === "selected";
-
         return `
             <div class="card ${isMe ? 'my-card-border' : ''}">
                 ${isSelected ? `<div class="official-badge">🎖️ OFFICIAL TEAM</div>` : ''}
                 ${(isMe && mySignals.length > 0) ? `<div class="req-badge" onclick="openLogs()">📩 ${mySignals.length} SIGNAL</div>` : ''}
-                ${isMe ? `<button class="edit-btn" onclick="window.editProfile('${u.id}')">⚙️ EDIT</button>` : ''}
+                ${isMe ? `<button class="edit-btn" onclick="window.editProfile()">⚙️ EDIT</button>` : ''}
                 <div class="card-top">
                     <img class="${isSelected ? 'selected-unit-img' : ''}" src="${u.photo || 'https://api.dicebear.com/7.x/bottts/svg?seed='+u.name}">
                     <div>
-                        <h4 style="color: ${isSelected ? 'var(--gold)' : 'inherit'}">${u.name} ${isSelected ? '✅' : ''}</h4>
+                        <h4>${u.name} ${isSelected ? '✅' : ''}</h4>
                         <p>${u.role || 'Elite Unit'}</p>
                     </div>
                 </div>
@@ -277,46 +302,35 @@
 
     window.openLogs = () => {
         const cont = document.getElementById('logsContainer');
-        cont.innerHTML = mySignals.length ? '' : '<p style="color:#64748b; text-align:center;">No signals found.</p>';
-        
+        cont.innerHTML = mySignals.length ? '' : '<p style="color:#64748b; text-align:center;">No signals.</p>';
         mySignals.forEach(s => {
-            cont.innerHTML += `
-                <div class="req-item" style="flex-direction:column; align-items:flex-start; gap:5px;">
-                    <div style="width:100%; display:flex; justify-content:space-between;">
-                        <b style="color:var(--accent-blue)">From: ${s.from}</b>
-                        <button onclick="window.delSig('${s.id}')" style="background:#ef4444; color:white; border:none; padding:4px 8px; border-radius:5px; cursor:pointer; font-size:9px;">DELETE</button>
-                    </div>
-                    <div style="font-size:11px; background:white; padding:8px; width:100%; border-radius:6px; border:1px solid #e2e8f0;">
-                        ${s.note || "No details provided."}
-                    </div>
-                    <small style="font-size:8px; color:#94a3b8;">${new Date(s.time).toLocaleString()}</small>
-                </div>`;
+            cont.innerHTML += `<div class="req-item" style="flex-direction:column; align-items:flex-start;">
+                <div style="width:100%; display:flex; justify-content:space-between;"><b>From: ${s.from}</b>
+                <button onclick="window.delSig('${s.id}')" style="background:#ef4444; color:white; border:none; padding:4px; border-radius:5px;">DEL</button></div>
+                <div style="font-size:11px; padding:5px;">${s.note || "No note."}</div>
+            </div>`;
         });
         document.getElementById('logsModal').style.display = 'block';
         document.getElementById('overlay').style.display = 'block';
     };
 
-    window.delSig = async (id) => {
-        await deleteDoc(doc(db, "unit_requests", id));
-        // Modal will auto-refresh due to onSnapshot
+    window.sendReq = async (target) => {
+        if(!globalVerified) return;
+        const note = prompt(`Message for ${target}:`);
+        if(note) {
+            await addDoc(collection(db, "unit_requests"), { from: myName, to: target, note: note, time: Date.now() });
+            alert("Sent!");
+        }
     };
 
     window.sendMsg = async () => {
         const inp = document.getElementById('chatIn');
         if(!inp.value.trim() || !globalVerified) return;
-        await addDoc(collection(db, "global_messages"), { 
-            user: myName, 
-            text: inp.value, 
-            time: Date.now() 
-        });
+        await addDoc(collection(db, "global_messages"), { user: myName, text: inp.value, time: Date.now() });
         inp.value = '';
     };
 
-    window.closeLogs = () => {
-        document.getElementById('logsModal').style.display = 'none';
-        document.getElementById('overlay').style.display = 'none';
-    };
-
+    window.closeLogs = () => { document.getElementById('logsModal').style.display = 'none'; document.getElementById('overlay').style.display = 'none'; };
     window.loadMore = () => { visibleCount += 6; refreshGrid(); };
     document.getElementById('searchBar').addEventListener('input', () => refreshGrid());
     
